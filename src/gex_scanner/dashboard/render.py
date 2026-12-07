@@ -91,8 +91,22 @@ def _auto_refresh(status: dict | None) -> str:
     return (
         f'<p class="refresh-note">Auto-refresh is on: live Cboe delayed chains {every} '
         f'(cycle {status.get("cycles", 0)}). {state}. '
-        "Reload this page to see the newest cycle.</p>"
+        "This page reloads itself a few seconds after each cycle is due.</p>"
     )
+
+
+def _reload_meta(status: dict | None) -> str:
+    """Reload just after the next cycle is due. No JavaScript, no remote asset."""
+
+    if not status or not status.get("running"):
+        return ""
+    interval = float(status.get("interval_seconds") or 0)
+    if interval <= 0:
+        return ""
+    # One cycle can run for ~80 s on a 17-symbol universe; wait that out first.
+    cycle_grace = max(30.0, min(120.0, interval / 4))
+    seconds = int(interval + cycle_grace)
+    return f'<meta http-equiv="refresh" content="{seconds}">'
 
 
 def render_index(
@@ -126,7 +140,10 @@ def render_index(
     )
     return (
         '<!DOCTYPE html><html><head><meta charset="utf-8">'
-        "<title>Ranked setups</title><style>" + _STYLE + "</style></head><body>"
+        + _reload_meta(refresh)
+        + "<title>Ranked setups</title><style>"
+        + _STYLE
+        + "</style></head><body>"
         "<h1>Ranked setups</h1>"
         f'<p class="badge">{escape(badge or current_badge())}</p>'
         "<p>Research rank from visible components. Not a profit forecast.</p>"
