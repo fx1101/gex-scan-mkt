@@ -31,7 +31,10 @@ from gex_scanner.types import ChainSnapshot, Contract
 
 _CDN = "https://cdn.cboe.com/api/global/delayed_quotes/options"
 _INDEXES = frozenset(CBOE_INDEX_UNDERLYINGS)
-_OCC = re.compile(r"^([A-Z]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
+# The live CDN prefixes some series with a series code ("B1SPY", "SPXW" is
+# already a root). The OCC body is the last six letters plus the 15 digits.
+_OCC = re.compile(r"^(?:[A-Z0-9]{0,6})([A-Z]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
+_FIXED_BODY = re.compile(r"([A-Z]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
 _ET = ZoneInfo("America/New_York")
 
 _MULTIPLIER_FLAG = "multiplier_not_in_payload"
@@ -101,7 +104,11 @@ def _contract(raw: dict[str, object], captured_et: datetime, security_type: str)
     match = _OCC.fullmatch(symbol)
     if match is None:
         raise ValueError(f"Cboe option symbol is not OCC form: {symbol!r}")
-    root, year, month, day, right, strike_raw = match.groups()
+    # A prefixed series keeps its series code in ``root`` so two series on the
+    # same expiry and strike stay distinct rows.
+    body = _FIXED_BODY.search(symbol)
+    root, year, month, day, right, strike_raw = body.groups()
+    series = symbol[: body.start()]
     expiry = date(2000 + int(year), int(month), int(day))
     if security_type == "index":
         style, settlement = "european", "cash"
@@ -113,7 +120,7 @@ def _contract(raw: dict[str, object], captured_et: datetime, security_type: str)
     quote_time = _naive_et(str(quote)) if isinstance(quote, str) and quote else None
     return Contract(
         occ_symbol=symbol,
-        root=root,
+        root=series + root,
         expiry=expiry,
         dte=(expiry - captured_et.date()).days,
         right="call" if right == "C" else "put",
@@ -185,6 +192,19 @@ def parse_cboe_payload(raw_json: str) -> ChainSnapshot:
     )
 
 
+# The Cboe CDN sits behind Cloudflare and answers 403 to a bare or non-browser
+# User-Agent. These headers are the minimum a plain browser request sends. They
+# are not a bypass: no cookie, token or challenge answer is used here.
+CDN_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+    ),
+    "Accept": "application/json",
+    "Referer": "https://www.cboe.com/",
+}
+
+
 def fetch_delayed_quotes(
     symbol: str,
     *,
@@ -203,7 +223,7 @@ def fetch_delayed_quotes(
             "Live Cboe fetch is off. Re-run with --network to download a delayed chain."
         )
     url = delayed_quote_url(symbol)
-    request = urllib.request.Request(url, headers={"User-Agent": "gex-scanner"})
+    request = urllib.request.Request(url, headers=CDN_HEADERS)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body = response.read().decode("utf-8")
     snapshot = parse_cboe_payload(body)

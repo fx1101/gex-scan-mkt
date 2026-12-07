@@ -29,7 +29,31 @@ python scripts/validate_history.py
 
 `webull_snapshot.py` with empty keys prints a line and exits. It downloads one symbol only when `WEBULL_APP_KEY` and `WEBULL_APP_SECRET` are set and `WEBULL_ENVIRONMENT` is `sandbox`. `alpaca_snapshot.py` does the same when `ALPACA_API_KEY` or `ALPACA_API_SECRET` is empty, and it requests market data only.
 
-`scan_fixtures.py` ranks `config/universe.toml` against `tests/fixtures/` and writes `data/scanner.sqlite`. Symbols with no fixture are skipped. `dashboard.py` serves that file on `127.0.0.1:8765`. `validate_history.py` rewrites `docs/backtests/2026-11-17-validation.md` from the files on disk. It does not download a chain.
+`scan_fixtures.py` ranks `config/universe.toml` against `tests/fixtures/` and writes `data/scanner.sqlite`. Symbols with no fixture are skipped. `dashboard.py` serves that file on `127.0.0.1:8765`. Stop an older server with Ctrl-C, then start this one with `python scripts/dashboard.py`. Refresh on the page re-reads the SQLite file. It does not call Alpaca or Webull. `validate_history.py` rewrites `docs/backtests/2026-11-17-validation.md` from the files on disk. It does not download a chain.
+
+## Live data instead of fixtures
+
+`scan_fixtures.py` writes hand-built chains with a fixed November date, so the
+dashboard shows the same numbers forever. Two scripts replace that with the
+public Cboe delayed-quotes CDN (about 15 minutes delayed, prior-session open
+interest, no API key, no order path):
+
+```bash
+python scripts/live_scan.py                 # one pass over config/universe.toml
+python scripts/live_scan.py SPY QQQ SPX     # one pass over just these
+python scripts/dashboard.py --live          # serve and re-scan every 5 minutes
+python scripts/dashboard.py --live 300      # the same, spelled out
+```
+
+`--live` starts one refresh cycle as soon as the server is up and then repeats
+on that clock while the server runs. Stop the process and the refreshing stops.
+A cycle that is still running when the next tick arrives is skipped, not queued.
+The index page prints the last cycle time, the symbol count and any error, and
+`/api/status` returns the same as JSON. `--sleep` (default 1.5 s) paces the
+per-symbol downloads inside a cycle; `--live` below 30 s is refused.
+
+The CDN is an informal public endpoint, not a contracted feed. Read
+`docs/DATA_SOURCES.md` before redistributing anything it returns.
 
 ## TradingView levels
 
