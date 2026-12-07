@@ -70,7 +70,34 @@ def _provenance(row: RankRow) -> str:
     )
 
 
-def render_index(rows: list[RankRow], badge: str | None = None) -> str:
+def _auto_refresh(status: dict | None) -> str:
+    if not status:
+        return (
+            '<p class="refresh-note">Auto-refresh is off. Rows are whatever the last '
+            "scan wrote. Start it with <code>python scripts/dashboard.py --live 300</code>.</p>"
+        )
+    interval = status.get("interval_seconds") or 0
+    minutes = interval / 60 if interval else 0
+    every = f"every {minutes:g} min" if interval >= 60 else f"every {interval:g} s"
+    if status.get("last_error"):
+        state = f'<span style="color: #9b2c2c">last cycle failed: {escape(str(status["last_error"]))}</span>'
+    elif status.get("last_finished"):
+        state = (
+            f'last cycle finished {escape(str(status["last_finished"]))} '
+            f'with {status.get("last_rows", 0)} symbols'
+        )
+    else:
+        state = "first cycle has not finished yet"
+    return (
+        f'<p class="refresh-note">Auto-refresh is on: live Cboe delayed chains {every} '
+        f'(cycle {status.get("cycles", 0)}). {state}. '
+        "Reload this page to see the newest cycle.</p>"
+    )
+
+
+def render_index(
+    rows: list[RankRow], badge: str | None = None, refresh: dict | None = None
+) -> str:
     body = []
     for row in rows:
         body.append(
@@ -103,6 +130,7 @@ def render_index(rows: list[RankRow], badge: str | None = None) -> str:
         "<h1>Ranked setups</h1>"
         f'<p class="badge">{escape(badge or current_badge())}</p>'
         "<p>Research rank from visible components. Not a profit forecast.</p>"
+        + _auto_refresh(refresh)
         + _refresh("/")
         + table
         + "</body></html>"
