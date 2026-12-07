@@ -370,7 +370,9 @@ def scan_universe(
                 futures_dte_put_wall=None if mapped is None else mapped.dte_put_wall,
                 basis=None if mapped is None else mapped.basis,
                 basis_method=None if mapped is None else mapped.method,
-                snapshot_session_key=item["label"].key,
+                # A Cboe snapshot taken outside every labelled window has no
+                # key. Store the empty string so the row stays renderable.
+                snapshot_session_key=item["label"].key or "none",
                 active_session_key=active_session,
                 session_ct=item["label"].ct.isoformat(),
                 session_et=item["label"].et.isoformat(),

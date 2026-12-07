@@ -40,7 +40,7 @@ _CHIP_NAMES = tuple(item.value for item in CHIP_FILTERS)
 
 def _cell(value: object) -> str:
     if value is None:
-        return ""
+        return "—"
     if isinstance(value, float):
         return escape(f"{value:.4g}")
     return escape(str(value))
@@ -62,10 +62,11 @@ def _refresh(action: str, expiry: str | None = None) -> str:
 
 
 def _provenance(row: RankRow) -> str:
+    # Rows written by an older scan can carry a null session key or timestamp.
     return (
-        f'<p class="provenance">Vendor {escape(row.vendor)}. '
-        f"Captured {escape(row.captured_at_utc)}. "
-        f"Session {escape(row.snapshot_session_key)}. "
+        f'<p class="provenance">Vendor {escape(str(row.vendor or "unknown"))}. '
+        f"Captured {escape(str(row.captured_at_utc or "unknown"))}. "
+        f"Session {escape(str(row.snapshot_session_key or "none"))}. "
         f"Data age {_seconds(row.data_age_seconds)} seconds.</p>"
     )
 
@@ -323,8 +324,9 @@ def render_symbol(
         + f"<p>{escape(row.disclaimer)}</p>"
         + f"<p>Unit: {escape(row.unit)}</p>"
         + f"<p>Filter {escape(selected)}. "
-        + f"Session {escape(row.snapshot_session_key)} "
-        + f"CT {escape(row.session_ct)} ET {escape(row.session_et)}. "
+        + f"Session {escape(str(row.snapshot_session_key or 'none'))} "
+        + f"CT {escape(str(row.session_ct or 'unknown'))} "
+        + f"ET {escape(str(row.session_et or 'unknown'))}. "
         + f"Quality {row.contracts_included}/{row.contracts_seen}.</p>"
         + f"<p>Flip {_cell(flip)}. Call wall {_cell(call_wall)}. "
         + f"Put wall {_cell(put_wall)}. "
